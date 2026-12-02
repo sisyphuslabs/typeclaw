@@ -366,9 +366,50 @@ export type WrapSystemToolOptions = {
 // (`sanitizeForOpenApi` in pi-ai dist/api/google-shared.js). Stripping the
 // pointer keeps every provider's tool payload identical to earlier releases; it
 // removes no constraint, since the schema body is untouched.
+const DEFS_REF_PREFIX = '#/$defs/'
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+// Inline local $defs references and break recursive $ref cycles (such as Zod 4's
+// `z.json()` emitting a self-referential `$defs.__schema0` loop via
+// `additionalProperties`). Google Gemini rejects recursive required/map `$ref`
+// loops with 400 INVALID_ARGUMENT; breaking the cycle to `{}` keeps the wire
+// schema valid for every provider while runtime `tool.parameters.safeParse` still
+// enforces the full Zod schema.
+function resolveLocalDefs(node: unknown, defs: Record<string, unknown>, ancestors: ReadonlySet<string>): unknown {
+  if (Array.isArray(node)) {
+    return node.map((item) => resolveLocalDefs(item, defs, ancestors))
+  }
+  if (!isPlainRecord(node)) return node
+
+  const ref = node.$ref
+  if (typeof ref === 'string' && ref.startsWith(DEFS_REF_PREFIX)) {
+    const defName = ref.slice(DEFS_REF_PREFIX.length)
+    if (Object.prototype.hasOwnProperty.call(defs, defName)) {
+      if (ancestors.has(defName)) return {}
+      const nextAncestors = new Set(ancestors)
+      nextAncestors.add(defName)
+      return resolveLocalDefs(defs[defName], defs, nextAncestors)
+    }
+  }
+
+  const out: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(node)) {
+    if (key === '$defs' && ancestors.size === 0) continue
+    out[key] = resolveLocalDefs(value, defs, ancestors)
+  }
+  return out
+}
+
 export function zodToToolParameters(schema: z.ZodType<unknown>): TSchema {
   const json = z.toJSONSchema(schema, { io: 'input', reused: 'inline' }) as Record<string, unknown>
   delete json.$schema
+  const defs = json.$defs
+  if (isPlainRecord(defs)) {
+    return resolveLocalDefs(json, defs, new Set()) as TSchema
+  }
   return json as unknown as TSchema
 }
 
