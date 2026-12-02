@@ -6,16 +6,21 @@ import { KNOWN_PROVIDERS, type KnownProviderId } from '@/config/providers'
 // below returns. `json-object` is the weaker check for probes that answer with a
 // bare object instead of a list — it still rejects the captive-portal HTML case
 // that motivated shape-checking in the first place.
-type ProbeSuccessShape = 'models-list' | 'json-object'
+type ProbeSuccessShape = 'models-list' | 'google-models-list' | 'json-object'
 
 type Probe = {
   url: string
-  authHeader: 'bearer' | 'x-api-key'
+  authHeader: 'bearer' | 'x-api-key' | 'x-goog-api-key'
   successShape?: ProbeSuccessShape
 }
 
 const PROVIDER_PROBE: Partial<Record<KnownProviderId, Probe>> = {
   openai: { url: 'https://api.openai.com/v1/models', authHeader: 'bearer' },
+  google: {
+    url: 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1',
+    authHeader: 'x-goog-api-key',
+    successShape: 'google-models-list',
+  },
   anthropic: { url: 'https://api.anthropic.com/v1/models', authHeader: 'x-api-key' },
   fireworks: { url: 'https://api.fireworks.ai/inference/v1/models', authHeader: 'bearer' },
   zai: { url: 'https://api.z.ai/api/paas/v4/models', authHeader: 'bearer' },
@@ -73,6 +78,8 @@ export async function validateApiKey(
   const headers: Record<string, string> = {}
   if (probe.authHeader === 'bearer') {
     headers.Authorization = `Bearer ${key}`
+  } else if (probe.authHeader === 'x-goog-api-key') {
+    headers['x-goog-api-key'] = key
   } else {
     headers['x-api-key'] = key
     headers['anthropic-version'] = '2023-06-01'
@@ -155,6 +162,7 @@ async function hasExpectedShape(res: Response, shape: ProbeSuccessShape): Promis
     const parsed = JSON.parse(text) as unknown
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return false
     if (shape === 'json-object') return true
+    if (shape === 'google-models-list') return Array.isArray((parsed as { models?: unknown }).models)
     return Array.isArray((parsed as { data?: unknown }).data)
   } catch {
     return false
@@ -202,6 +210,7 @@ export const API_KEY_DASHBOARD_URL: Partial<Record<KnownProviderId, string>> = {
   // The overview page hosts the "Get an API Key" entry point; there is no
   // separate console host.
   exaone: 'https://docs.exaone.ai/en/docs/overview',
+  google: 'https://aistudio.google.com/api-keys',
 }
 
 // MiniMax sells the same `minimax` provider under two billing surfaces that

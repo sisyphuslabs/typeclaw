@@ -58,6 +58,7 @@ const PROVIDER_TO_MODELS_DEV: Record<KnownProviderId, string | null> = {
   inception: null,
   // models.dev has no EXAONE catalog. Surface the curated K-EXAONE 2.5 record.
   exaone: null,
+  google: 'google',
 }
 
 function upstreamProviderFor(
