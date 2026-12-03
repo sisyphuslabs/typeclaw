@@ -7,6 +7,8 @@ import {
   BROWSER_ROOT,
   BSK_BIN,
   BSK_SHIM,
+  CLOAKBROWSER_LAUNCHER,
+  CLOAKBROWSER_RELEASE,
   type BrowserConfig,
   extensionDir,
 } from './registry'
@@ -18,6 +20,7 @@ const UV_VERSION = '0.13.3'
 // Chrome (installed by agent-browser's layer) is always present first.
 export function renderBrowserLayers(browser: BrowserConfig): string {
   const layers: string[] = []
+  if (browser.binary === 'cloakbrowser') layers.push(renderCloakBrowser())
   for (const id of browser.engines) {
     const install = BROWSER_ENGINES[id].install
     if (install.kind === 'bun-global') layers.push(renderBunGlobalEngine(id, install.spec))
@@ -25,6 +28,28 @@ export function renderBrowserLayers(browser: BrowserConfig): string {
   }
   for (const id of browser.extensions) layers.push(renderExtension(id))
   return layers.map((layer) => `${layer}\n\n`).join('')
+}
+
+function renderCloakBrowser(): string {
+  const root = `${BROWSER_ROOT}/cloakbrowser`
+  const dist = `${root}/dist`
+  const { amd64, arm64 } = CLOAKBROWSER_RELEASE
+  return `# Browser binary cloakbrowser: stealth Chromium with pinned checksum under /usr.
+RUN case "\${TARGETARCH:-$(uname -m)}" in \\
+      arm64|aarch64) url=${arm64.url}; sha=${arm64.sha256} ;; \\
+      amd64|x86_64) url=${amd64.url}; sha=${amd64.sha256} ;; \\
+      *) echo "Unsupported cloakbrowser architecture" >&2; exit 1 ;; \\
+    esac \\
+ && mkdir -p /tmp/typeclaw-cloak ${dist} \\
+ && curl -fsSL "$url" -o /tmp/typeclaw-cloak/cloakbrowser.tar.gz \\
+ && echo "$sha  /tmp/typeclaw-cloak/cloakbrowser.tar.gz" | sha256sum -c - \\
+ && tar -xzf /tmp/typeclaw-cloak/cloakbrowser.tar.gz -C ${dist} \\
+ && test -x ${dist}/chrome \\
+ && printf '%s\\n' '#!/bin/sh' 'exec ${dist}/chrome --no-sandbox "$@"' > ${CLOAKBROWSER_LAUNCHER} \\
+ && chmod 0755 ${CLOAKBROWSER_LAUNCHER} \\
+ && chmod -R a+rX ${root} \\
+ && rm -rf /tmp/typeclaw-cloak \\
+ && ${CLOAKBROWSER_LAUNCHER} --version > /dev/null`
 }
 
 function renderBunGlobalEngine(id: string, spec: string): string {

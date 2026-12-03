@@ -6,6 +6,9 @@
 // calls and every engine sees the same extensions. An extension is loaded into
 // that managed Chrome once, so every engine benefits from it.
 
+export const BROWSER_BINARY_IDS = ['chrome', 'cloakbrowser'] as const
+export type BrowserBinaryId = (typeof BROWSER_BINARY_IDS)[number]
+
 export const BROWSER_ENGINE_IDS = ['agent-browser', 'omowright', 'browser-use'] as const
 export type BrowserEngineId = (typeof BROWSER_ENGINE_IDS)[number]
 
@@ -38,6 +41,20 @@ export const BROWSER_ROOT = '/usr/local/lib/typeclaw-browser'
 // Installed by the base image for agent-browser; the launcher adds --no-sandbox
 // because Chrome's own sandbox cannot run inside bwrap.
 export const CHROME_LAUNCHER = '/usr/local/lib/typeclaw-agent-browser/chrome'
+export const CLOAKBROWSER_LAUNCHER = `${BROWSER_ROOT}/cloakbrowser/chrome`
+
+export const CLOAKBROWSER_RELEASE = {
+  amd64: {
+    version: '146.0.7680.177.5',
+    url: 'https://github.com/CloakHQ/CloakBrowser/releases/download/chromium-v146.0.7680.177.5/cloakbrowser-linux-x64.tar.gz',
+    sha256: '4a12bcde95fa1bb1beef2b41ab5e5c27c36be78e3be3d0dac8c64d705216670e',
+  },
+  arm64: {
+    version: '146.0.7680.177.4',
+    url: 'https://github.com/CloakHQ/CloakBrowser/releases/download/chromium-v146.0.7680.177.4/cloakbrowser-linux-arm64.tar.gz',
+    sha256: '8b71ce53b4fd131327331a31fba3835d71882d19bfaabde78dd0f5390bd16f45',
+  },
+} as const
 
 export const BSK_BIN = `${BROWSER_ROOT}/bsk/bsk`
 export const BSK_SHIM = `${BROWSER_ROOT}/bsk/shim.mjs`
@@ -46,7 +63,7 @@ export const BSK_DAEMON_PORT = 52800
 
 export const OMOWRIGHT_MODULE = `${BROWSER_ROOT}/omowright/index.js`
 
-const OMOWRIGHT_VERSION = '0.3.0'
+const OMOWRIGHT_VERSION = '0.3.15'
 const BROWSER_USE_VERSION = '0.13.11'
 const BSK_VERSION = '0.4.2'
 const BSK_RELEASES = 'https://github.com/Tencent/BrowserSkill/releases/download'
@@ -94,16 +111,23 @@ export const BROWSER_EXTENSIONS: Record<BrowserExtensionId, BrowserExtensionSpec
 }
 
 export type BrowserConfig = {
+  binary?: BrowserBinaryId
   engines: readonly BrowserEngineId[]
   extensions: readonly BrowserExtensionId[]
 }
 
-// The managed Chrome exists for engines that attach over CDP, for extensions,
-// and for a live TypeVault: `browser_fill_secret` can type a vault login only
-// into the managed Chrome, so a vault agent on the default `["agent-browser"]`
-// joins it too. Otherwise agent-browser keeps its own per-session browser.
+// The managed browser exists for CloakBrowser stealth profiles, engines that
+// attach over CDP, extensions, and a live TypeVault: `browser_fill_secret` can
+// type a vault login only into the managed browser, so a vault agent on the
+// default `["agent-browser"]` joins it too. Otherwise agent-browser keeps its
+// own per-session browser.
 export function needsManagedBrowser(config: BrowserConfig, typevault: boolean): boolean {
-  return typevault || config.extensions.length > 0 || config.engines.some((id) => id !== 'agent-browser')
+  return (
+    typevault ||
+    config.binary === 'cloakbrowser' ||
+    config.extensions.length > 0 ||
+    config.engines.some((id) => id !== 'agent-browser')
+  )
 }
 
 export function extensionDir(id: BrowserExtensionId): string {

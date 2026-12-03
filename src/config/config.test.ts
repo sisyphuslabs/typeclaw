@@ -1178,12 +1178,15 @@ describe('docker.file schema', () => {
     })
   })
 
-  test('browser defaults to agent-browser only, rejects unknown or repeated ids, and is restart-required', () => {
-    expect(configSchema.parse({}).browser).toEqual({ engines: ['agent-browser'], extensions: [] })
+  test('browser defaults to chrome + agent-browser only, supports cloakbrowser, rejects unknown or repeated ids, and is restart-required', () => {
+    expect(configSchema.parse({}).browser).toEqual({ binary: 'chrome', engines: ['agent-browser'], extensions: [] })
     expect(
-      configSchema.parse({ browser: { engines: ['omowright', 'browser-use'], extensions: ['browserskill'] } }).browser,
-    ).toEqual({ engines: ['omowright', 'browser-use'], extensions: ['browserskill'] })
+      configSchema.parse({
+        browser: { binary: 'cloakbrowser', engines: ['omowright', 'browser-use'], extensions: ['browserskill'] },
+      }).browser,
+    ).toEqual({ binary: 'cloakbrowser', engines: ['omowright', 'browser-use'], extensions: ['browserskill'] })
     expect(configSchema.parse({ browser: { engines: [] } }).browser.engines).toEqual([])
+    expect(() => configSchema.parse({ browser: { binary: 'firefox' } })).toThrow()
     expect(() => configSchema.parse({ browser: { engines: ['playwright'] } })).toThrow()
     expect(() => configSchema.parse({ browser: { engines: ['omowright', 'omowright'] } })).toThrow()
     expect(() => configSchema.parse({ browser: { extensions: ['ublock'] } })).toThrow()

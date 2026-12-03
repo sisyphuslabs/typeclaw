@@ -6,7 +6,7 @@ import type { KnownApi, Model } from '@earendil-works/pi-ai'
 import { getBuiltinModel } from '@earendil-works/pi-ai/providers/all'
 import { z } from 'zod'
 
-import { BROWSER_ENGINE_IDS, BROWSER_EXTENSION_IDS } from '@/browser/registry'
+import { BROWSER_BINARY_IDS, BROWSER_ENGINE_IDS, BROWSER_EXTENSION_IDS } from '@/browser/registry'
 import {
   ADAPTER_IDS,
   ADAPTER_WRITE_CAPABILITIES,
@@ -268,6 +268,7 @@ export const dockerfileSchema = dockerfileObjectSchema.default(() => dockerfileO
 // TypeClaw-managed Chrome. Restart-required: engines and extensions install
 // image layers and the managed browser is spawned at boot.
 const browserObjectSchema = z.object({
+  binary: z.enum(BROWSER_BINARY_IDS).default('chrome'),
   engines: z
     .array(z.enum(BROWSER_ENGINE_IDS))
     .default(['agent-browser'])

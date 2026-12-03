@@ -4,7 +4,16 @@ import { mkdir, mkdtemp, readdir, readFile, symlink, writeFile } from 'node:fs/p
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { clearSingletonLocks, type SandboxEntryConfig, writeDownloadPreference } from './sandbox-entry'
+import {
+  chromeArgs,
+  clearSingletonLocks,
+  CLOAK_SEED_FILE,
+  CLOAK_SEED_MAX,
+  CLOAK_SEED_MIN,
+  ensureCloakFingerprintSeed,
+  type SandboxEntryConfig,
+  writeDownloadPreference,
+} from './sandbox-entry'
 
 async function config(): Promise<SandboxEntryConfig> {
   const root = await mkdtemp(join(tmpdir(), 'sandbox-entry-'))
@@ -73,6 +82,35 @@ describe('persistent profile', () => {
     await writeDownloadPreference(cfg)
     const prefs = JSON.parse(await readFile(join(cfg.profileDir, 'Default', 'Preferences'), 'utf8'))
     expect(prefs.download.default_directory).toBe(cfg.downloadsDir)
+  })
+
+  test('cloakbrowser fingerprint seed is generated once, reused across boots, and replaces corrupt files', async () => {
+    const cfg = await config()
+    const first = await ensureCloakFingerprintSeed(cfg.profileDir)
+    expect(first).toBeGreaterThanOrEqual(CLOAK_SEED_MIN)
+    expect(first).toBeLessThanOrEqual(CLOAK_SEED_MAX)
+    expect(await ensureCloakFingerprintSeed(cfg.profileDir)).toBe(first)
+
+    const seedPath = join(cfg.profileDir, CLOAK_SEED_FILE)
+    expect((await readFile(seedPath, 'utf8')).trim()).toBe(String(first))
+
+    await writeFile(seedPath, 'not-a-seed\n')
+    const recovered = await ensureCloakFingerprintSeed(cfg.profileDir)
+    expect(recovered).toBeGreaterThanOrEqual(CLOAK_SEED_MIN)
+    expect(recovered).toBeLessThanOrEqual(CLOAK_SEED_MAX)
+    const entries = await readdir(cfg.profileDir)
+    expect(entries.filter((name) => name.startsWith(`${CLOAK_SEED_FILE}.corrupt-`))).toHaveLength(1)
+  })
+
+  test('chromeArgs passes pinned cloak fingerprint flags and headed GPU blocklist bypass', async () => {
+    const cfg = { ...(await config()), headless: false, cloak: { platform: 'windows' as const } }
+    const args = chromeArgs(cfg, 42424)
+    expect(args).toContain('--fingerprint=42424')
+    expect(args).toContain('--fingerprint-platform=windows')
+    expect(args).toContain('--disable-session-crashed-bubble')
+    expect(args).toContain('--ignore-gpu-blocklist')
+    expect(args).toContain('--keep-alive-for-test')
+    expect(args).not.toContain('--headless=new')
   })
 
   test('stale singleton locks from a previous container are removed, profile data kept', async () => {

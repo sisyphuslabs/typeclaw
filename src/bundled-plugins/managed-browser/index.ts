@@ -6,7 +6,7 @@ import { TYPECLAW_INTERNAL_BASH_ENV } from '@/agent/plugin-tools'
 import { fillSecretIntoFocusedField, type FillSecretOutcome } from '@/browser/fill-secret'
 import { type ManagedBrowser, startManagedBrowser } from '@/browser/managed-browser'
 import { answerPasskeyPrompt } from '@/browser/passkey'
-import { BROWSER_ENGINES, type BrowserConfig, needsManagedBrowser } from '@/browser/registry'
+import { BROWSER_ENGINES, CLOAKBROWSER_LAUNCHER, type BrowserConfig, needsManagedBrowser } from '@/browser/registry'
 import {
   planPasskeyRegistration,
   readPasskeyForSignIn,
@@ -312,6 +312,9 @@ export function browserEnvOverlay(
   // directly, so it always joins the shared browser while one is running.
   for (const id of new Set(['agent-browser' as const, ...browser.engines])) {
     Object.assign(env, BROWSER_ENGINES[id].env(managed.cdpUrl))
+  }
+  if (browser.binary === 'cloakbrowser') {
+    env.CLOAKBROWSER_BIN = CLOAKBROWSER_LAUNCHER
   }
   if (managed.bskRelay !== undefined) {
     Object.assign(env, { TYPECLAW_BSK_RELAY: managed.bskRelay, TYPECLAW_BSK_TOKEN: managed.token })

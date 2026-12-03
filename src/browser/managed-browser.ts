@@ -13,7 +13,7 @@ import { shellQuote } from '@/sandbox/quote'
 
 import { createBrowserSessions } from './agent-tabs'
 import { startSocksEgress } from './egress'
-import { BSK_BIN, CHROME_LAUNCHER, type BrowserConfig, extensionDir } from './registry'
+import { BSK_BIN, CHROME_LAUNCHER, CLOAKBROWSER_LAUNCHER, type BrowserConfig, extensionDir } from './registry'
 import { cdpWebSocketUrl, startCdpRelay, startTokenStreamRelay } from './relay'
 import { devtoolsSocket, egressSocket, type SandboxEntryConfig } from './sandbox-entry'
 
@@ -94,13 +94,15 @@ export async function startManagedBrowser(options: {
   })
 
   const egress = await startSocksEgress(egressSocket(RUN_DIR))
+  const isCloak = browser.binary === 'cloakbrowser'
   const entry: SandboxEntryConfig = {
-    chrome: CHROME_LAUNCHER,
+    chrome: isCloak ? CLOAKBROWSER_LAUNCHER : CHROME_LAUNCHER,
     runDir: RUN_DIR,
     profileDir,
     downloadsDir: filesDir,
     extensionDirs: browser.extensions.map((id) => extensionDir(id)),
     headless: process.env['DISPLAY'] === undefined,
+    ...(isCloak ? { cloak: { platform: 'windows' as const } } : {}),
     ...(bskHome === undefined ? {} : { bsk: { home: bskHome } }),
   }
   const launch = await buildLaunch(entry, filesDir, profileDir)
@@ -136,7 +138,9 @@ export async function startManagedBrowser(options: {
       child = Bun.spawn(launch.argv, { env: launch.env, stdio: ['ignore', 'ignore', 'pipe', exchange.fd, profile.fd] })
       void waitUntilReady(devtoolsSocket(RUN_DIR)).then(
         () => {
-          logger.info(`managed browser ready (engines: ${browser.engines.join(', ') || 'none'})`)
+          logger.info(
+            `managed browser ready (binary: ${browser.binary ?? 'chrome'}, engines: ${browser.engines.join(', ') || 'none'})`,
+          )
           if (bskHome !== undefined) void reportBrowserSkill(bskHome, logger)
         },
         (error: unknown) => logger.warn(`managed browser not ready: ${String(error)}`),

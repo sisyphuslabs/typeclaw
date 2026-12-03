@@ -60,6 +60,9 @@ describe('browser engine wiring', () => {
     expect(needsManagedBrowser(defaults, false)).toBe(false)
     expect(needsManagedBrowser(defaults, true)).toBe(true)
     expect(needsManagedBrowser({ engines: ['omowright'], extensions: [] }, false)).toBe(true)
+    expect(needsManagedBrowser({ binary: 'cloakbrowser', engines: ['agent-browser'], extensions: [] }, false)).toBe(
+      true,
+    )
   })
 
   test('attaches the always-installed agent-browser to the shared browser even when it is not a listed engine', () => {
@@ -70,6 +73,20 @@ describe('browser engine wiring', () => {
 
     expect(env).toMatchObject({ AGENT_BROWSER_CDP: managed.cdpUrl, OMOWRIGHT_CDP_URL: managed.cdpUrl })
     expect(env).not.toHaveProperty('BU_CDP_WS')
+    expect(env).not.toHaveProperty('CLOAKBROWSER_BIN')
+  })
+
+  test('exposes CLOAKBROWSER_BIN when browser.binary is cloakbrowser', () => {
+    const env = browserEnvOverlay(
+      { binary: 'cloakbrowser', engines: ['agent-browser', 'omowright'], extensions: [] },
+      { ...managed, bskRelay: undefined, token: 't' },
+    )
+
+    expect(env).toMatchObject({
+      CLOAKBROWSER_BIN: '/usr/local/lib/typeclaw-browser/cloakbrowser/chrome',
+      AGENT_BROWSER_CDP: managed.cdpUrl,
+      OMOWRIGHT_CDP_URL: managed.cdpUrl,
+    })
   })
 
   test('exposes each enabled engine and extension env, and BrowserSkill home when loaded', () => {
