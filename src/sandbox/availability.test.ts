@@ -5,6 +5,7 @@ import {
   _resetProcBindProbeCacheForTests,
   _resetRealProcProbeCacheForTests,
   _waitForSentinelMarkerForTests,
+  parseSentinelStatus,
   buildProcBindProbeScript,
   canBindProcSafely,
   canMountRealProc,
@@ -381,5 +382,22 @@ describe('waitForSentinelMarker', () => {
 
     expect(result).toBe(false)
     expect(sleeps).toEqual([25, 25])
+  })
+})
+
+describe('parseSentinelStatus (AppArmor ptrace-denied parent fallback)', () => {
+  const validStatus = 'Name:\tsleep\nState:\tS (sleeping)\nPPid:\t42\nUid:\t1001\t1001\t1001\t1001\n'
+
+  test('accepts a live non-zombie same-UID child running /bin/sleep 30', () => {
+    expect(parseSentinelStatus(validStatus, '/bin/sleep\u000030\u0000', 42, 1001)).toBe(true)
+  })
+
+  test('rejects zombies, wrong parent, wrong uid, or un-execd cmdline', () => {
+    expect(
+      parseSentinelStatus(validStatus.replace('S (sleeping)', 'Z (zombie)'), '/bin/sleep\u000030\u0000', 42, 1001),
+    ).toBe(false)
+    expect(parseSentinelStatus(validStatus, '/bin/sleep\u000030\u0000', 99, 1001)).toBe(false)
+    expect(parseSentinelStatus(validStatus, '/bin/sleep\u000030\u0000', 42, 1002)).toBe(false)
+    expect(parseSentinelStatus(validStatus, '/usr/bin/env\u0000-i\u0000', 42, 1001)).toBe(false)
   })
 })

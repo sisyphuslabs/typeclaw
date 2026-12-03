@@ -335,7 +335,7 @@ async function probeProcBind(bwrap: string): Promise<ProcBindProbe> {
         '--',
         '/bin/sh',
         '-c',
-        buildProcBindProbeScript(sentinelPid),
+        buildProcBindProbeScript(sentinelPid, process.pid),
       ],
       { stdout: 'ignore', stderr: 'ignore' },
     )
@@ -455,16 +455,35 @@ const PROC_BIND_SETUP_FAILED = 20
 // The `2>/dev/null` needs /dev/null, so the probe's bwrap args include `--dev
 // /dev` (matching build.ts's proc-bind branch). Without it the redirect fails and
 // the verdict is unreliable — the bwrap probe MUST keep `--dev /dev`.
-export function buildProcBindProbeScript(sentinelPid: number): string {
+export function buildProcBindProbeScript(sentinelPid: number, parentPid?: number): string {
   const blockedOpen = (path: string): string => `(: < ${path}) 2>/dev/null && exit ${PROC_BIND_LEAK}`
-  return [
+  const checks = [
     `test -r /proc/self/fd || exit ${PROC_BIND_SETUP_FAILED}`,
     `test -r /proc/self/maps || exit ${PROC_BIND_SETUP_FAILED}`,
     `test -r /proc/${sentinelPid}/status || exit ${PROC_BIND_SETUP_FAILED}`,
     blockedOpen(`/proc/${sentinelPid}/environ`),
     blockedOpen(`/proc/${sentinelPid}/maps`),
-    `exit ${PROC_BIND_SAFE}`,
-  ].join('; ')
+  ]
+  if (parentPid !== undefined) {
+    checks.push(blockedOpen(`/proc/${parentPid}/environ`), blockedOpen(`/proc/${parentPid}/maps`))
+  }
+  checks.push(`exit ${PROC_BIND_SAFE}`)
+  return checks.join('; ')
+}
+
+export function parseSentinelStatus(
+  status: string,
+  cmdline: string,
+  expectedPpid: number,
+  expectedUid: number,
+): boolean {
+  const stateMatch = /^State:\s+(\S)/m.exec(status)
+  if (!stateMatch || stateMatch[1] === 'Z' || stateMatch[1] === 'X') return false
+  const ppidMatch = /^PPid:\s+(\d+)/m.exec(status)
+  if (!ppidMatch || Number(ppidMatch[1]) !== expectedPpid) return false
+  const uidMatch = /^Uid:\s+(\d+)/m.exec(status)
+  if (!uidMatch || Number(uidMatch[1]) !== expectedUid) return false
+  return cmdline === '/bin/sleep\u000030\u0000' || cmdline === '/bin/sleep\u000030'
 }
 
 async function parentReadsSentinelMarker(sentinelPid: number): Promise<boolean> {
@@ -479,8 +498,27 @@ async function parentReadsSentinelMarker(sentinelPid: number): Promise<boolean> 
   try {
     const bytes = await Bun.file(`/proc/${sentinelPid}/environ`).bytes()
     return new TextDecoder().decode(bytes).includes(`${PROC_BIND_PROBE_SECRET}=leaked`)
-  } catch {
-    return false
+  } catch (error) {
+    // Under AppArmor profiles that omit `ptrace` (including TypeClaw's shipped
+    // `typeclaw-bwrap` profile), cross-process `/proc/<pid>/environ` is denied
+    // with EACCES even for the parent reading its own sentinel child. Confirm
+    // procfs is functional (`/proc/self/environ` readable) and prove the pid is
+    // still OUR live, non-zombie, same-UID `/bin/sleep 30` child via status+cmdline.
+    const code = (error as NodeJS.ErrnoException | undefined)?.code
+    if (code !== 'EACCES' && code !== 'EPERM') return false
+    const uid = process.getuid?.()
+    if (uid === undefined) return false
+    try {
+      const [selfEnv, status, cmdline] = await Promise.all([
+        Bun.file('/proc/self/environ').bytes(),
+        Bun.file(`/proc/${sentinelPid}/status`).text(),
+        Bun.file(`/proc/${sentinelPid}/cmdline`).text(),
+      ])
+      if (selfEnv.length === 0) return false
+      return parseSentinelStatus(status, cmdline, process.pid, uid)
+    } catch {
+      return false
+    }
   }
 }
 
