@@ -69,7 +69,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: oven-sh/setup-bun@v2
         with:
@@ -96,14 +96,14 @@ jobs:
       # No docker/setup-qemu-action: each matrix leg builds its own native
       # architecture, so there is no foreign-platform emulation to register.
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Login to GHCR
         # Login + push only happens on workflow_dispatch (manual emergency
         # rebuild). PR runs build but never publish, so they need neither
         # login nor the registry cache write below.
         if: github.event_name == 'workflow_dispatch'
-        uses: docker/login-action@v3
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -124,7 +124,7 @@ jobs:
         # arch images independently inspectable; a maintainer reassembling
         # a multi-arch `dev-<sha>` can `docker buildx imagetools create`
         # from the two suffixed tags if needed.
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         id: meta
         with:
           images: ghcr.io/${{ github.repository_owner }}/typeclaw-base
@@ -132,7 +132,7 @@ jobs:
             type=raw,value=dev-${{ github.sha }}-${{ matrix.arch }},enable=${{ github.event_name == 'workflow_dispatch' }}
 
       - name: Build (and push on workflow_dispatch)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: base.Dockerfile
