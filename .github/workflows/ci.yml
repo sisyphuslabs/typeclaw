@@ -32,7 +32,7 @@ jobs:
       FIREWORKS_API_KEY: dummy
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -58,7 +58,7 @@ jobs:
         # changed lockfile reuse the prior cache for everything that didn't move.
         # A cache hit also sidesteps the flaky api.github.com tarball fetch that
         # the retry loop below exists for — fewer cold fetches, fewer 504s.
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.bun/install/cache
           key: ${{ runner.os }}-bun-1.5.0-${{ hashFiles('bun.lock') }}
@@ -134,7 +134,7 @@ jobs:
       TYPECLAW_REQUIRE_REAL_BWRAP: '1'
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -188,7 +188,7 @@ jobs:
       FIREWORKS_API_KEY: dummy
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -196,7 +196,7 @@ jobs:
           bun-version: 1.5.0
 
       - name: Cache Bun install cache
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.bun/install/cache
           key: ${{ runner.os }}-bun-1.5.0-${{ hashFiles('bun.lock') }}
@@ -272,7 +272,7 @@ jobs:
       FIREWORKS_API_KEY: dummy
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -283,7 +283,7 @@ jobs:
         # Same rationale as the `ci` job's cache step. The ${{ runner.os }} key
         # prefix keeps this Windows cache separate from the Linux one — the
         # tarball store layout differs per OS and must never cross-contaminate.
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.bun/install/cache
           key: ${{ runner.os }}-bun-1.5.0-${{ hashFiles('bun.lock') }}
